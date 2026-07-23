@@ -695,7 +695,8 @@ def run(dynamic_roi, locked_corners, send_callback):
                 LASER_ROI,
                 False,
                 last_raw_x,
-              ³»»»æv€Ì™ì H  è           À      VE_RECOVER_MAX
+                last_raw_y,
+                MAX_MOVE_RECOVER_MAX
             )
     
             if verify_blob is not None:
@@ -920,38 +921,45 @@ def run(dynamic_roi, locked_corners, send_callback):
                     color=(0, 255, 0),
                     scale=1
                 )
-        `   alse:        0       imw.draw_string(
-         !  "  `   $2,
-     0              14l
-    "      ``       "HOn H:%d" %`lkst_aounô,
-           $        color=(25,0255, 0),
-    *   ¡          dsc`le=9
-        $       +
+            else:
+                img.draw_string(
+                    2,
+                    14,
+                    "HOLD L:%d" % lost_count,
+                    color=(255, 255, 0),
+                    scale=1
+                )
     
-        %ls%:Š `" 
-            img>lraw_string(
- 0 !   (        2.            0 " 2<               ("LASER`LOST",
-      0         color5(255, 0< 0!,
-    "           scaìe=1
-   $        )  ! 
-    $       hmG.drag_st2ing(
-  `             2<
-  (             14,
-     !          "GLOBAL`EABCH"¬
-      $         colos=(255, 0, 255),
-      0    $    s#ale=1       `   `(
+        else:
     
-        # -------­------­-----------,----)--------¥---)-----%­--)-
-        # ì¸²å£h°ƒh¯•è¾“å¸
-  "     ! ----)-----%--------,-,$----%---­-----­--m------%------m-
-    *    `   if"debug_frame_#ount <= PZINTWINTEZVAL:
-       " `` debug_fr`ee_cound = 0
+            img.draw_string(
+                2,
+                2,
+                "LASER LOST",
+                color=(255, 0, 0),
+                scale=1
+            )
     
-4           # å¦úæœŸäæ”–ä¸´æ—¦ç¯¹è±¡ï¼å¹´è§‚ä¯Ÿå‰©ä½™å †å†Åå­æ˜§å¦ç¨»ä®šã ‚
-            wc6solláct()
-   (        pviNt¨¢memory free:", gc.lem_&ree(9)
+            img.draw_string(
+                2,
+                14,
+                "GLOBAL SEARCH",
+                color=(255, 0, 255),
+                scale=1
+            )
     
-(  0        if accepted:
+        # --------------------------------------------------------
+        # ä¸²å£è°ƒè¯•è¾“å‡º
+        # --------------------------------------------------------
+    
+        if debug_frame_count >= PRINT_INTERVAL:
+            debug_frame_count = 0
+    
+            # å®šæœŸå›æ”¶ä¸´æ—¶å¯¹è±¡ï¼Œå¹¶è§‚å¯Ÿå‰©ä½™å †å†…å­˜æ˜¯å¦ç¨³å®šã€‚
+            gc.collect()
+            print("memory free:", gc.mem_free())
+    
+            if accepted:
                 print(
                     "laser valid=1 "
                     "raw=(%d,%d) "
