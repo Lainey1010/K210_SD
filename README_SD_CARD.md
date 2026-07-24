@@ -1,7 +1,7 @@
 # K210 SD 卡文件说明
 
 > 更新日期：2026-07-24  
-> 当前状态：道路识别、数字识别、圆框数字模型、独立配置和公共 UART 模块均已部署。  
+> 当前状态：圆框数字 1/2/3 持续识别与 UART 已作为比赛正式模块部署；道路识别和原数字识别保留。  
 > 注意：K210 写入的部分文件时间显示为 2060 年，该时间不可靠，请以文件用途和文件名判断版本。
 
 ## 1. 当前启动模式
@@ -15,39 +15,37 @@ K210 上电后首先执行：
 当前设置为：
 
 ```python
-RUN_MODE = MODE_ROAD
+RUN_MODE = MODE_CIRCLE_DIGIT
 ```
 
-即默认启动道路识别。
+即 K210 上电后默认启动圆框数字持续搜索，并通过 IO8 向 STM32 发送识别结果。
 
-需要启动数字识别时，只修改 `/sd/main.py` 中这一行：
+需要切换回原数字识别时，将 `/sd/main.py` 中这一行改为：
 
 ```python
 RUN_MODE = MODE_DIGIT
 ```
 
-测试结束后如需恢复道路识别，改回：
+需要切换到道路识别时，改为：
 
 ```python
 RUN_MODE = MODE_ROAD
 ```
 
-### 圆框数字模型 297142
+### 圆框数字正式模块
 
-圆框数字模型已独立部署到：
+正式模块目录：
 
 ```text
 /sd/yuankuang_shuzi/
 ```
 
-当前文件：
+正式生效文件：
 
 ```text
+/sd/yuankuang_shuzi/app.py
+/sd/yuankuang_shuzi/digit_search_uart.py
 /sd/yuankuang_shuzi/model-297142.kmodel
-/sd/yuankuang_shuzi/test_model_297142.py
-/sd/yuankuang_shuzi/maixhub_main_297142.py
-/sd/yuankuang_shuzi/maixhub_report_297142.json
-/sd/yuankuang_shuzi/README.md
 ```
 
 模型输入为 `224 x 224`，类别顺序为：
@@ -56,21 +54,26 @@ RUN_MODE = MODE_ROAD
 ["1", "3", "2"]
 ```
 
-推荐在 CanMV IDE 中单独运行：
+上电启动链：
 
 ```text
-/sd/yuankuang_shuzi/test_model_297142.py
+/sd/main.py
+  -> MODE_CIRCLE_DIGIT
+  -> /sd/yuankuang_shuzi/app.py
+  -> digit_search_uart.main()
 ```
 
-该测试脚本不初始化 UART，也不修改 `/sd/main.py`。因此当前上电默认模式仍为 `MODE_ROAD`，不会自动运行圆框数字识别。
+正式算法保持已联调通过的参数：
 
-当前雅博固件为 `MicroPython v2.1.1 / CanMV_Yahboom / K210`，KPU 必须使用：
-
-```python
-from maix import KPU
+```text
+最近 5 次 SAFE 可靠检测中至少 3 票确认
+获胜数字平均置信度至少 0.60
+连续 3 帧无 SAFE 检测后清空旧视觉历史
 ```
 
-`test_model_297142.py` 已按该对象式接口适配。MaixHub 原始导出文件 `maixhub_main_297142.py` 使用旧式 `import KPU as kpu`，仅作为导出参数参考，不应直接运行。
+K210 不保存起点数字、不比较目标数字，也不决定停车；这些逻辑由 STM32 负责。
+
+圆框数字测试文件已整理到 `/sd/yuankuang_shuzi/test/`，数据采集工具已整理到 `/sd/yuankuang_shuzi/tools/`。
 
 ## 2. 当前生效文件
 
@@ -78,7 +81,7 @@ from maix import KPU
 
 | 功能 | 当前生效文件 | 说明 |
 |---|---|---|
-| 模式启动器 | `/sd/main.py` | 选择道路或数字识别 |
+| 模式启动器 | `/sd/main.py` | 选择原数字、道路或圆框数字；当前为圆框数字 |
 | 公共 UART | `/sd/common/vision_uart.py` | UART 初始化、7 字节组帧、校验和与发送 |
 | 公共 UART 测试 | `/sd/common/test_vision_uart.py` | 在 CanMV IDE 中单独测试公共串口模块 |
 | 道路配置 | `/sd/config/road_config.py` | LAB 阈值、ROI、十字、停车和发送周期 |
@@ -88,6 +91,9 @@ from maix import KPU
 | 数字启动器 | `/sd/shuzi_shibie/app.py` | 读取数字配置并执行数字主程序 |
 | 数字主程序 | `/sd/shuzi_shibie/projects/medicine_digit/model/digit_detect_stable_293508.py` | 当前真正执行的数字识别算法 |
 | 数字模型 | `/sd/shuzi_shibie/projects/medicine_digit/model/model-293508.kmodel` | 当前神经网络模型 |
+| 圆框数字入口 | `/sd/yuankuang_shuzi/app.py` | 启动正式圆框数字程序 |
+| 圆框数字主程序 | `/sd/yuankuang_shuzi/digit_search_uart.py` | 持续搜索、5 次 3 票、丢失复位和 UART 发送 |
+| 圆框数字模型 | `/sd/yuankuang_shuzi/model-297142.kmodel` | 类别 1/2/3 的比赛模型 |
 
 ### 公共串口协议
 
@@ -116,6 +122,27 @@ AA 55 CMD DATA1 DATA2 DATA3 CHECKSUM
 0x10  快照开始
 0x11  数字项目
 0x12  快照结束
+```
+
+圆框数字实时结果命令为：
+
+```text
+AA 55 01 DIGIT VALID CONF CHECKSUM
+```
+
+```text
+0x01  圆框数字实时结果
+DIGIT 稳定数字 1/2/3；无稳定结果时为 0
+VALID 稳定结果为 1，否则为 0
+CONF  平均置信度百分数 0～100
+```
+
+圆框数字使用单向接线：
+
+```text
+K210 IO8 TX -> STM32 PA3 USART2_RX
+K210 GND    <-> STM32 GND
+波特率      115200
 ```
 
 不要在道路或数字程序中重新添加独立的 `UART()`、`fm.register()`、帧头或校验和代码。
@@ -367,7 +394,30 @@ VISION UART TEST PASS
 
 测试结束后复位 K210。
 
-### 第三步：道路识别
+### 第三步：圆框数字脱机上电
+
+确保：
+
+```python
+RUN_MODE = MODE_CIRCLE_DIGIT
+```
+
+停止 IDE 程序，断开 USB 和 K210 电源，等待 2～3 秒后单独给 K210 上电。正常情况下约经过 1.5 秒启动等待和 5 秒相机自动调整，LCD 应显示：
+
+```text
+绿色 SAFE 框
+TX D:0 V:0 C:0
+```
+
+放入圆框数字后，应变为：
+
+```text
+TX D:数字 V:1 C:置信度
+```
+
+STM32 应从 PA3 持续收到命令 `0x01`。
+
+### 第四步：道路识别（可选回归）
 
 确保：
 
@@ -384,7 +434,7 @@ VISION UART READY
 TX line_valid= ...
 ```
 
-### 第四步：数字识别
+### 第五步：原数字识别（可选回归）
 
 临时修改：
 
@@ -400,6 +450,12 @@ DIGIT CONFIG LOADED
 VISION UART READY
 MODEL 293508 READY
 UART SNAPSHOT: ...
+```
+
+完成可选回归测试后，将 `/sd/main.py` 恢复为：
+
+```python
+RUN_MODE = MODE_CIRCLE_DIGIT
 ```
 
 ## 9. 备份恢复规则
@@ -426,7 +482,9 @@ app_before_restore_YYYYMMDD.py
 
 ## 10. 当前建议
 
-- 当前文件虽多，但备份仍有回溯价值，本次未删除任何文件。
-- 后续若要整理，建议统一将根目录、道路、配置和数字程序的旧备份移动到 `/sd/archive/20260723/`。
-- 移动前应先在电脑上完整复制一次 SD 卡，并在 K210 上完成道路和数字模式测试。
+- 当前比赛入口为圆框数字模块，不要在比赛前把 `RUN_MODE` 留在回归测试模式。
+- 圆框数字正式目录根部只维护 `app.py` 和 `digit_search_uart.py` 两个 Python。
+- 模型与 UART 单项问题分别使用 `/sd/yuankuang_shuzi/test/` 中的脚本排查。
+- 数据采集代码位于 `/sd/yuankuang_shuzi/tools/`，不会参与上电启动。
+- STM32 负责保存起点数字、比较后续数字和决定停车；不要把停车状态机加入 K210 正式程序。
 - 当前阶段以本说明中“当前生效文件”表格为准，不要根据修改时间盲目判断版本。
