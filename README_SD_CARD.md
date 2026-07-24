@@ -1,7 +1,7 @@
 # K210 SD 卡文件说明
 
-> 更新日期：2026-07-23  
-> 当前状态：道路识别、数字识别、独立配置和公共 UART 模块均已部署。  
+> 更新日期：2026-07-24  
+> 当前状态：道路识别、数字识别、圆框数字模型、独立配置和公共 UART 模块均已部署。  
 > 注意：K210 写入的部分文件时间显示为 2060 年，该时间不可靠，请以文件用途和文件名判断版本。
 
 ## 1. 当前启动模式
@@ -31,6 +31,46 @@ RUN_MODE = MODE_DIGIT
 ```python
 RUN_MODE = MODE_ROAD
 ```
+
+### 圆框数字模型 297142
+
+圆框数字模型已独立部署到：
+
+```text
+/sd/yuankuang_shuzi/
+```
+
+当前文件：
+
+```text
+/sd/yuankuang_shuzi/model-297142.kmodel
+/sd/yuankuang_shuzi/test_model_297142.py
+/sd/yuankuang_shuzi/maixhub_main_297142.py
+/sd/yuankuang_shuzi/maixhub_report_297142.json
+/sd/yuankuang_shuzi/README.md
+```
+
+模型输入为 `224 x 224`，类别顺序为：
+
+```python
+["1", "3", "2"]
+```
+
+推荐在 CanMV IDE 中单独运行：
+
+```text
+/sd/yuankuang_shuzi/test_model_297142.py
+```
+
+该测试脚本不初始化 UART，也不修改 `/sd/main.py`。因此当前上电默认模式仍为 `MODE_ROAD`，不会自动运行圆框数字识别。
+
+当前雅博固件为 `MicroPython v2.1.1 / CanMV_Yahboom / K210`，KPU 必须使用：
+
+```python
+from maix import KPU
+```
+
+`test_model_297142.py` 已按该对象式接口适配。MaixHub 原始导出文件 `maixhub_main_297142.py` 使用旧式 `import KPU as kpu`，仅作为导出参数参考，不应直接运行。
 
 ## 2. 当前生效文件
 
@@ -80,88 +120,6 @@ AA 55 CMD DATA1 DATA2 DATA3 CHECKSUM
 
 不要在道路或数字程序中重新添加独立的 `UART()`、`fm.register()`、帧头或校验和代码。
 
-### STM32 选择道路参数档位
-
-道路模式支持 STM32 通过 `0x40` 命令动态选择红色 LAB 参数档位：
-
-```text
-AA 55 40 PROFILE_ID 00 00 CHECKSUM
-```
-
-当前档位：
-
-```text
-0 = CURRENT = (0, 40, 52, 7, -8, 47)
-1 = OLD     = (0, 20, 42, 7, 2, 67)
-2 = BRIGHT  = 预留，尚未启用
-3 = DARK    = 预留，尚未启用
-```
-
-双向串口标准接线：
-
-```text
-K210 TXD -> STM32 PA3（USART2_RX）
-K210 RXD <- STM32 PA2（USART2_TX）
-K210 GND <-> STM32 GND
-```
-
-对应 K210 内部引脚：
-
-```text
-K210 IO8 / 插座 TXD -> STM32 PA3 USART2_RX
-K210 IO6 / 插座 RXD <- STM32 PA2 USART2_TX
-```
-
-道路模式启动时显示 `P=0` 或 `P=1`。独立接收测试文件：
-
-```text
-/sd/common/test_road_profile_rx.py
-```
-
-修改接线后，建议先在 CanMV IDE 单独运行该文件，不要先运行 `/sd/main.py`。
-
-按 KEY1，预期收到：
-
-```text
-RX = ['0xaa', '0x55', '0x40', '0x0', '0x0', '0x0', '0x3f']
-```
-
-按 KEY2，预期收到：
-
-```text
-RX = ['0xaa', '0x55', '0x40', '0x1', '0x0', '0x0', '0x40']
-```
-
-STM32 端已实现 `0x40` 道路参数档位发送。
-
-当前按键对应关系：
-
-```text
-KEY1 / PE4 -> CURRENT -> P=0
-KEY2 / PE3 -> OLD     -> P=1
-KEY3 / PE2 -> BRIGHT  -> 预留
-KEY4 / PE1 -> DARK    -> 预留
-```
-
-STM32 每次选择档位后，每 200 ms 重复发送一次，共发送 10 次。
-发送过程为非阻塞，不影响底盘、循迹和编码器任务。
-
-CanMV 固件中的 `bytearray` 不支持如下删除写法：
-
-```python
-del uart_rx_buffer[0]
-del uart_rx_buffer[0:7]
-```
-
-道路程序 `/sd/road_vision/app.py` 的 `process_uart_commands()` 已改为切片重新赋值：
-
-```python
-uart_rx_buffer = uart_rx_buffer[1:]
-uart_rx_buffer = uart_rx_buffer[7:]
-```
-
-因此按 KEY1 / KEY2 收到 `0x40` 档位帧后，不会再因为 `bytearray` 删除操作崩溃。
-
 ## 3. 数字主脚本的同步副本
 
 SD 卡中还有一份：
@@ -185,26 +143,6 @@ SD 卡中还有一份：
 3. 不要只修改上一级副本，否则实际启动可能看不到变化。
 
 ## 4. 历史备份文件
-
-2026-07-23 整理后，历史备份不再散放在正式运行目录中，已经统一移动到：
-
-```text
-/sd/archive/20260723_before_cleanup/
-```
-
-归档目录结构：
-
-```text
-/sd/archive/20260723_before_cleanup/root/
-/sd/archive/20260723_before_cleanup/common/
-/sd/archive/20260723_before_cleanup/config/
-/sd/archive/20260723_before_cleanup/road_vision/
-/sd/archive/20260723_before_cleanup/digit_launcher/
-/sd/archive/20260723_before_cleanup/digit_model/
-/sd/archive/legacy_yuntai/
-```
-
-当前正式目录只保留一套生效文件。下方列出的 `before_`、`backup_` 和“暂时不用”文件名均为历史来源说明；实际查找和恢复时，应优先到 `/sd/archive/` 中查找。
 
 文件名中含有以下内容的文件均为历史备份，不会被当前启动流程自动执行：
 
@@ -353,27 +291,10 @@ model-293508.kmodel
 /sd/config/road_config.py
 ```
 
-红色 LAB 参数应修改 `ROAD_PROFILES` 中对应档位：
-
-```python
-ROAD_PROFILES = {
-    ROAD_PROFILE_CURRENT: {
-        "NAME": "CURRENT",
-        "RED_THRESHOLD": (...),
-    },
-
-    ROAD_PROFILE_OLD: {
-        "NAME": "OLD",
-        "RED_THRESHOLD": (...),
-    },
-}
-```
-
-不要在文件其他位置重新定义独立的 `RED_THRESHOLD`。
-
-其他常用参数：
+常用参数：
 
 ```text
+RED_THRESHOLD
 BLACK_THRESHOLD
 ROI_FAR / ROI_MID / ROI_NEAR / ROI_STOP
 CROSS_MIN_WIDTH
@@ -446,38 +367,7 @@ VISION UART TEST PASS
 
 测试结束后复位 K210。
 
-### 第三步：K210 UART 接收测试
-
-修改为标准接线后，先不要运行 `/sd/main.py`，先在 CanMV IDE 单独运行：
-
-```text
-/sd/common/test_road_profile_rx.py
-```
-
-应看到：
-
-```text
-K210 UART RX TEST
-TX = IO8
-RX = IO6
-WAIT STM32 DATA...
-```
-
-按 KEY1，预期收到：
-
-```text
-RX = ['0xaa', '0x55', '0x40', '0x0', '0x0', '0x0', '0x3f']
-```
-
-按 KEY2，预期收到：
-
-```text
-RX = ['0xaa', '0x55', '0x40', '0x1', '0x0', '0x0', '0x40']
-```
-
-接收测试通过后复位 K210。
-
-### 第四步：道路识别
+### 第三步：道路识别
 
 确保：
 
@@ -490,117 +380,11 @@ RUN_MODE = MODE_ROAD
 ```text
 RUN MODE = road_vision
 ROAD CONFIG LOADED
-VISION UART READY tx= 8 rx= 6 baud= 115200
-ROAD PROFILE = CURRENT
-P=0
+VISION UART READY
 TX line_valid= ...
 ```
 
-也可以在 CanMV IDE 中使用下面的方式直接运行正式道路程序：
-
-```python
-# -*- coding: utf-8 -*-
-
-import os
-import sys
-import gc
-
-APP_DIR = "/sd/road_vision"
-
-print("================================")
-print("ROAD APP IDE TEST")
-print("APP DIR =", APP_DIR)
-
-try:
-    os.chdir(APP_DIR)
-
-    if APP_DIR not in sys.path:
-        sys.path.append(APP_DIR)
-
-    gc.collect()
-
-    if "app" in sys.modules:
-        del sys.modules["app"]
-
-    import app
-
-except Exception as error:
-    print("ROAD APP RUN ERROR:")
-    sys.print_exception(error)
-
-    while True:
-        pass
-```
-
-正式道路程序运行后，按 KEY2 应看到：
-
-```text
-ROAD PROFILE CHANGED id= 1 name= OLD red= (0, 20, 42, 7, 2, 67)
-```
-
-屏幕显示：
-
-```text
-P=1
-```
-
-按 KEY1 应看到：
-
-```text
-ROAD PROFILE CHANGED id= 0 name= CURRENT red= (0, 40, 52, 7, -8, 47)
-```
-
-屏幕显示：
-
-```text
-P=0
-```
-
-### 第五步：道路参数按键切换测试
-
-STM32 当前专项测试任务表必须包含：
-
-```c
-{ Key_Update,                  10U, 0U },
-{ K210_Comm_Update,             5U, 0U },
-{ Test_K210_RoadProfileUpdate, 10U, 0U },
-```
-
-按键接线：
-
-```text
-KEY1 -> PE4
-KEY2 -> PE3
-KEY3 -> PE2
-KEY4 -> PE1
-按键公共端 -> GND
-```
-
-测试结果：
-
-```text
-按 KEY1：K210 显示 P=0，使用 CURRENT 参数
-按 KEY2：K210 显示 P=1，使用 OLD 参数
-按 KEY3：当前只提示 BRIGHT 未启用
-按 KEY4：当前只提示 DARK 未启用
-```
-
-STM32 USART1 日志应出现：
-
-```text
-KEY1 -> ROAD PROFILE CURRENT
-KEY2 -> ROAD PROFILE OLD
-```
-
-档位同步日志最终应满足：
-
-```text
-remaining=0
-last_ok=1
-busy 通常为 0
-```
-
-### 第六步：数字识别
+### 第四步：数字识别
 
 临时修改：
 
@@ -613,7 +397,7 @@ RUN_MODE = MODE_DIGIT
 ```text
 RUN MODE = shuzi_shibie
 DIGIT CONFIG LOADED
-VISION UART READY tx= 8 rx= None baud= 115200
+VISION UART READY
 MODEL 293508 READY
 UART SNAPSHOT: ...
 ```
@@ -640,13 +424,9 @@ app_before_restore_YYYYMMDD.py
 /sd/road_vision/app.py
 ```
 
-## 10. 当前整理结果
+## 10. 当前建议
 
-- 道路参数按键切换已完成：`KEY1 / PE4 -> P=0 / CURRENT`，`KEY2 / PE3 -> P=1 / OLD`。
-- K210 串口已统一为标准方向：`IO8 / TXD -> STM32 PA3`，`IO6 / RXD <- STM32 PA2`，两端 GND 共地。
-- STM32 端已完成 `0x40` 档位发送，并支持 KEY1 / KEY2 切换。
-- 正式道路程序已经修复 CanMV `bytearray` 删除兼容问题，`process_uart_commands()` 使用切片重新赋值。
-- 整理前已完成电脑整卡备份：`K210_SD_FULL_BACKUP_20260723_profile_button_passed`。
-- 整理前已生成压缩备份：`K210_SD_FULL_BACKUP_20260723_profile_button_passed.zip`。
-- SD 卡正式目录只保留当前生效文件；历史文件已移动到 `/sd/archive/20260723_before_cleanup/`，旧云台项目已移动到 `/sd/archive/legacy_yuntai/`。
-- 未删除数字采集照片、模型导出报告、训练测试记录和历史备份。
+- 当前文件虽多，但备份仍有回溯价值，本次未删除任何文件。
+- 后续若要整理，建议统一将根目录、道路、配置和数字程序的旧备份移动到 `/sd/archive/20260723/`。
+- 移动前应先在电脑上完整复制一次 SD 卡，并在 K210 上完成道路和数字模式测试。
+- 当前阶段以本说明中“当前生效文件”表格为准，不要根据修改时间盲目判断版本。
